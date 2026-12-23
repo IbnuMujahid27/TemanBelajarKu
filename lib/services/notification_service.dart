@@ -218,6 +218,7 @@ class NotificationService {
 
   static int idNotifikasiJadwal(int idJadwal) => 100000 + idJadwal;
   static int idNotifikasiTugas(int idTugas) => 200000 + idTugas;
+  static int idNotifikasiLewatTenggat(int idTugas) => 300000 + idTugas;
 
   /// Waktu pengingat tugas: tenggat di aplikasi hanya berupa tanggal
   /// (tanpa jam), jadi batas akhir dianggap akhir hari tenggat (23:59).
@@ -231,6 +232,12 @@ class NotificationService {
       59,
     );
     return batasAkhir.subtract(const Duration(hours: 2));
+  }
+
+  /// Waktu pengingat "sudah lewat tenggat": tepat setelah hari tenggat
+  /// berakhir, yaitu pukul 00:00 pada hari berikutnya.
+  static DateTime waktuLewatTenggat(DateTime tenggat) {
+    return DateTime(tenggat.year, tenggat.month, tenggat.day + 1);
   }
 
   /// Jadwalkan pengingat harian pada jam mulai jadwal. Bila jadwal sudah
@@ -286,39 +293,73 @@ class NotificationService {
     }
   }
 
-  /// Jadwalkan satu pengingat 2 jam sebelum tenggat tugas. Tugas yang sudah
-  /// selesai, tenggatnya lewat, atau waktu pengingatnya sudah lewat tidak
-  /// dibuat pengingatnya.
+  /// Jadwalkan pengingat tugas: satu kali 2 jam sebelum tenggat, dan satu
+  /// kali lagi tepat setelah tenggat lewat ("sudah lewat tenggat") bila
+  /// tugas belum selesai. Tugas yang sudah selesai dibatalkan keduanya.
+  /// Bila tenggat sudah lewat saat dipasang, pengingat lewat-tenggat
+  /// dipasang untuk tengah malam berikutnya.
   static Future<void> jadwalkanTugas(Tugas tugas) async {
     try {
       if (tugas.selesai) {
         await batalkanTugas(tugas.id);
         return;
       }
-      final waktu = waktuPengingatTugas(tugas.tenggat);
       await _initZonaWaktu();
-      final dijadwalkan = tz.TZDateTime(
+      final sekarang = tz.TZDateTime.now(tz.local);
+      const details = NotificationDetails(android: _scheduledDetails);
+      final mode = await _modeJadwal();
+
+      // 1) Pengingat H-2 jam (hanya bila waktunya masih di masa depan)
+      final waktuH2 = waktuPengingatTugas(tugas.tenggat);
+      final jadwalH2 = tz.TZDateTime(
         tz.local,
-        waktu.year,
-        waktu.month,
-        waktu.day,
-        waktu.hour,
-        waktu.minute,
+        waktuH2.year,
+        waktuH2.month,
+        waktuH2.day,
+        waktuH2.hour,
+        waktuH2.minute,
       );
-      if (!dijadwalkan.isAfter(tz.TZDateTime.now(tz.local))) {
-        await batalkanTugas(tugas.id);
-        return;
+      if (jadwalH2.isAfter(sekarang)) {
+        await _localNotifications.zonedSchedule(
+          id: idNotifikasiTugas(tugas.id),
+          title: 'Tenggat tugas dalam 2 jam',
+          body: '${tugas.judul} \u00b7 ${tugas.mapel}',
+          scheduledDate: jadwalH2,
+          notificationDetails: details,
+          androidScheduleMode: mode,
+          payload: 'tugas:${tugas.id}',
+        );
+      } else {
+        await _localNotifications.cancel(id: idNotifikasiTugas(tugas.id));
+      }
+
+      // 2) Pengingat sudah lewat tenggat (tepat setelah hari tenggat lewat;
+      //    bila sudah lewat, pasang untuk tengah malam berikutnya)
+      final waktuLewat = waktuLewatTenggat(tugas.tenggat);
+      var jadwalLewat = tz.TZDateTime(
+        tz.local,
+        waktuLewat.year,
+        waktuLewat.month,
+        waktuLewat.day,
+      );
+      if (!jadwalLewat.isAfter(sekarang)) {
+        jadwalLewat = tz.TZDateTime(
+          tz.local,
+          sekarang.year,
+          sekarang.month,
+          sekarang.day + 1,
+        );
       }
       await _localNotifications.zonedSchedule(
-        id: idNotifikasiTugas(tugas.id),
-        title: 'Tenggat tugas dalam 2 jam',
-        body: '${tugas.judul} \u00b7 ${tugas.mapel}',
-        scheduledDate: dijadwalkan,
-        notificationDetails: const NotificationDetails(
-          android: _scheduledDetails,
-        ),
-        androidScheduleMode: await _modeJadwal(),
-        payload: 'tugas:${tugas.id}',
+        id: idNotifikasiLewatTenggat(tugas.id),
+        title: 'Ups, tenggatnya sudah lewat!',
+        body:
+            'Tugas "${tugas.judul}" (${tugas.mapel}) sudah melewati tenggat. '
+            'Tidak apa-apa, yuk kerjakan sekarang sebelum makin menumpuk!',
+        scheduledDate: jadwalLewat,
+        notificationDetails: details,
+        androidScheduleMode: mode,
+        payload: 'tugas-lewat:${tugas.id}',
       );
     } catch (e) {
       debugPrint('Gagal menjadwalkan pengingat tugas ${tugas.id}: $e');
@@ -328,6 +369,7 @@ class NotificationService {
   static Future<void> batalkanTugas(int idTugas) async {
     try {
       await _localNotifications.cancel(id: idNotifikasiTugas(idTugas));
+      await _localNotifications.cancel(id: idNotifikasiLewatTenggat(idTugas));
     } catch (e) {
       debugPrint('Gagal membatalkan pengingat tugas $idTugas: $e');
     }

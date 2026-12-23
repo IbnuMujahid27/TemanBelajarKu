@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../utils/warna_app.dart';
 import 'beranda_page.dart';
 import 'profil_page.dart';
@@ -21,10 +22,11 @@ class _HalamanUtamaState extends State<HalamanUtama> {
       // IndexedStack menjaga state tiap layar saat berpindah tab
       body: IndexedStack(
         index: _tabAktif,
-        children: const [
-          BerandaPage(),
-          TugasPage(),
-          ProfilPage(),
+        children: [
+          // Avatar profil di kanan atas Beranda -> pindah ke tab Profil (indeks 2)
+          BerandaPage(onProfil: () => setState(() => _tabAktif = 2)),
+          const TugasPage(),
+          const ProfilPage(),
         ],
       ),
       bottomNavigationBar: NavigationBar(

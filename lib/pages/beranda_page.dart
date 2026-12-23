@@ -18,7 +18,11 @@ import '../widgets/tampilan_kosong.dart';
 import 'form_jadwal_page.dart';
 
 class BerandaPage extends StatefulWidget {
-  const BerandaPage({super.key});
+  /// Dipanggil saat avatar profil di kanan atas diketuk
+  /// (diisi oleh HalamanUtama untuk pindah ke tab Profil).
+  final VoidCallback? onProfil;
+
+  const BerandaPage({super.key, this.onProfil});
 
   @override
   State<BerandaPage> createState() => _BerandaPageState();
@@ -195,6 +199,7 @@ class _BerandaPageState extends State<BerandaPage> {
                 nama: SesiPengguna().nama,
                 tanggal: FormatTanggal.lengkap(DateTime.now()),
                 onKeluar: () => konfirmasiDanKeluar(context),
+                onProfil: widget.onProfil,
               ),
               const SizedBox(height: 20),
               ..._bangunIsi(),
