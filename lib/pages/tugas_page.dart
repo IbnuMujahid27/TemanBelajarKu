@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../models/tugas.dart';
 import '../services/api_client.dart';
+import '../services/notification_service.dart';
 import '../services/tugas_service.dart';
 import '../utils/notifikasi.dart';
 import '../utils/sesi_pengguna.dart';
@@ -45,6 +47,8 @@ class _TugasPageState extends State<TugasPage> {
         _pesanError = null;
         _loading = false;
       });
+      // Pasang pengingat tenggat (H-2 jam) untuk tugas yang belum selesai
+      await NotificationService.jadwalkanSemuaTugas(data);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -88,7 +92,13 @@ class _TugasPageState extends State<TugasPage> {
       tugas.selesai = statusBaru;
     });
     try {
-      await _service.ubahStatus(SesiPengguna().idPengguna, tugas.id, statusBaru);
+      await _service.ubahStatus(
+        SesiPengguna().idPengguna,
+        tugas.id,
+        statusBaru,
+      );
+      // Selesai -> pengingat dibatalkan; belum selesai -> dipasang lagi
+      await NotificationService.jadwalkanTugas(tugas);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -105,6 +115,7 @@ class _TugasPageState extends State<TugasPage> {
     setState(() => _memproses = true);
     try {
       final pesan = await _service.hapus(SesiPengguna().idPengguna, tugas.id);
+      await NotificationService.batalkanTugas(tugas.id);
       Notifikasi.tampil(pesan);
       await _muatData();
     } on ApiException catch (e) {

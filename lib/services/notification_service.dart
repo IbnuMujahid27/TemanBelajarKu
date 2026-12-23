@@ -1,8 +1,14 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
 
+import '../models/jadwal.dart';
+import '../models/tugas.dart';
+import '../utils/format_tanggal.dart';
 import 'api_client.dart';
 
 class NotificationService {
@@ -16,12 +22,73 @@ class NotificationService {
   static const String _channelDesc =
       'Channel untuk notifikasi realtime TemanBelajarKu';
 
+  static const AndroidNotificationDetails _scheduledDetails =
+      AndroidNotificationDetails(
+        _channelId,
+        _channelName,
+        channelDescription: _channelDesc,
+        importance: Importance.max,
+        priority: Priority.high,
+        showWhen: true,
+      );
+
+  static bool _zonaWaktuSiap = false;
+
   /// Inisialisasi layanan notifikasi (izin, channel, handler foreground)
   static Future<void> initialize() async {
+    await _initZonaWaktu();
     await _requestPermission();
     await _setupAndroidChannel();
     await _initLocalNotifications();
+    await _mintaIzinAlarmTepat();
     _listenForeground();
+  }
+
+  /// Menyiapkan database zona waktu dan menyetel lokasi lokal perangkat,
+  /// supaya jadwal notifikasi dihitung dari jam dinding perangkat.
+  static Future<void> _initZonaWaktu() async {
+    if (_zonaWaktuSiap) return;
+    tz.initializeTimeZones();
+    try {
+      final info = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(info.identifier));
+    } catch (e) {
+      debugPrint('Gagal membaca zona waktu perangkat: $e');
+    }
+    _zonaWaktuSiap = true;
+  }
+
+  /// Meminta izin alarm tepat (Android 14+) agar notifikasi terjadwal
+  /// muncul pada jam yang ditentukan, bukan tertunda mode hemat daya.
+  static Future<void> _mintaIzinAlarmTepat() async {
+    try {
+      final android = _localNotifications
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (android == null) return;
+      final sudahBoleh = await android.canScheduleExactNotifications() ?? false;
+      if (!sudahBoleh) {
+        await android.requestExactAlarmsPermission();
+      }
+    } catch (e) {
+      debugPrint('Gagal meminta izin alarm tepat: $e');
+    }
+  }
+
+  static Future<AndroidScheduleMode> _modeJadwal() async {
+    try {
+      final android = _localNotifications
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      final bolehTepat = await android?.canScheduleExactNotifications() ?? true;
+      return bolehTepat
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle;
+    } catch (_) {
+      return AndroidScheduleMode.inexactAllowWhileIdle;
+    }
   }
 
   static Future<void> _requestPermission() async {
@@ -43,13 +110,15 @@ class NotificationService {
 
     await _localNotifications
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
+          AndroidFlutterLocalNotificationsPlugin
+        >()
         ?.createNotificationChannel(channel);
   }
 
   static Future<void> _initLocalNotifications() async {
-    const androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidSettings = AndroidInitializationSettings(
+      '@mipmap/ic_launcher',
+    );
     const initSettings = InitializationSettings(android: androidSettings);
 
     await _localNotifications.initialize(settings: initSettings);
@@ -138,5 +207,144 @@ class NotificationService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('fcm_token');
     await prefs.remove('fcm_token_user');
+  }
+
+  // ===========================================================================
+  // Penjadwalan notifikasi lokal dari data jadwal dan tugas.
+  // Jadwal belajar (kolom jam) diulang harian pada jam tersebut; tugas
+  // diingatkan satu kali, 2 jam sebelum tenggat. Jadwal yang sudah selesai
+  // dan tugas yang sudah selesai tidak dibuat pengingatnya.
+  // ===========================================================================
+
+  static int idNotifikasiJadwal(int idJadwal) => 100000 + idJadwal;
+  static int idNotifikasiTugas(int idTugas) => 200000 + idTugas;
+
+  /// Waktu pengingat tugas: tenggat di aplikasi hanya berupa tanggal
+  /// (tanpa jam), jadi batas akhir dianggap akhir hari tenggat (23:59).
+  /// Pengingat dipasang 2 jam sebelumnya, yaitu pukul 21:59 di hari tenggat.
+  static DateTime waktuPengingatTugas(DateTime tenggat) {
+    final batasAkhir = DateTime(
+      tenggat.year,
+      tenggat.month,
+      tenggat.day,
+      23,
+      59,
+    );
+    return batasAkhir.subtract(const Duration(hours: 2));
+  }
+
+  /// Jadwalkan pengingat harian pada jam mulai jadwal. Bila jadwal sudah
+  /// selesai, pengingatnya dibatalkan.
+  static Future<void> jadwalkanJadwal(Jadwal jadwal) async {
+    try {
+      if (jadwal.selesai) {
+        await batalkanJadwal(jadwal.id);
+        return;
+      }
+      final jam = FormatTanggal.parseJam(jadwal.jam);
+      if (jam == null) return;
+      await _initZonaWaktu();
+      final sekarang = tz.TZDateTime.now(tz.local);
+      final dijadwalkan = tz.TZDateTime(
+        tz.local,
+        sekarang.year,
+        sekarang.month,
+        sekarang.day,
+        jam.hour,
+        jam.minute,
+      );
+      await _localNotifications.zonedSchedule(
+        id: idNotifikasiJadwal(jadwal.id),
+        title: 'Waktunya belajar ${jadwal.mapel}',
+        body: jadwal.catatan.isNotEmpty
+            ? jadwal.catatan
+            : 'Pukul ${jadwal.jam}',
+        scheduledDate: dijadwalkan,
+        notificationDetails: const NotificationDetails(
+          android: _scheduledDetails,
+        ),
+        androidScheduleMode: await _modeJadwal(),
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'jadwal:${jadwal.id}',
+      );
+    } catch (e) {
+      debugPrint('Gagal menjadwalkan pengingat jadwal ${jadwal.id}: $e');
+    }
+  }
+
+  static Future<void> batalkanJadwal(int idJadwal) async {
+    try {
+      await _localNotifications.cancel(id: idNotifikasiJadwal(idJadwal));
+    } catch (e) {
+      debugPrint('Gagal membatalkan pengingat jadwal $idJadwal: $e');
+    }
+  }
+
+  static Future<void> jadwalkanSemuaJadwal(Iterable<Jadwal> daftar) async {
+    for (final jadwal in daftar) {
+      await jadwalkanJadwal(jadwal);
+    }
+  }
+
+  /// Jadwalkan satu pengingat 2 jam sebelum tenggat tugas. Tugas yang sudah
+  /// selesai, tenggatnya lewat, atau waktu pengingatnya sudah lewat tidak
+  /// dibuat pengingatnya.
+  static Future<void> jadwalkanTugas(Tugas tugas) async {
+    try {
+      if (tugas.selesai) {
+        await batalkanTugas(tugas.id);
+        return;
+      }
+      final waktu = waktuPengingatTugas(tugas.tenggat);
+      await _initZonaWaktu();
+      final dijadwalkan = tz.TZDateTime(
+        tz.local,
+        waktu.year,
+        waktu.month,
+        waktu.day,
+        waktu.hour,
+        waktu.minute,
+      );
+      if (!dijadwalkan.isAfter(tz.TZDateTime.now(tz.local))) {
+        await batalkanTugas(tugas.id);
+        return;
+      }
+      await _localNotifications.zonedSchedule(
+        id: idNotifikasiTugas(tugas.id),
+        title: 'Tenggat tugas dalam 2 jam',
+        body: '${tugas.judul} \u00b7 ${tugas.mapel}',
+        scheduledDate: dijadwalkan,
+        notificationDetails: const NotificationDetails(
+          android: _scheduledDetails,
+        ),
+        androidScheduleMode: await _modeJadwal(),
+        payload: 'tugas:${tugas.id}',
+      );
+    } catch (e) {
+      debugPrint('Gagal menjadwalkan pengingat tugas ${tugas.id}: $e');
+    }
+  }
+
+  static Future<void> batalkanTugas(int idTugas) async {
+    try {
+      await _localNotifications.cancel(id: idNotifikasiTugas(idTugas));
+    } catch (e) {
+      debugPrint('Gagal membatalkan pengingat tugas $idTugas: $e');
+    }
+  }
+
+  static Future<void> jadwalkanSemuaTugas(Iterable<Tugas> daftar) async {
+    for (final tugas in daftar) {
+      await jadwalkanTugas(tugas);
+    }
+  }
+
+  /// Batalkan semua pengingat terjadwal (dipakai saat logout).
+  static Future<void> batalkanSemuaPengingat() async {
+    try {
+      await _localNotifications.cancelAllPendingNotifications();
+    } catch (e) {
+      debugPrint('Gagal membatalkan pengingat terjadwal: $e');
+    }
   }
 }

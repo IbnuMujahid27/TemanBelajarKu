@@ -34,6 +34,7 @@ Future<void> konfirmasiDanKeluar(BuildContext context) async {
   if (yakin != true) return;
 
   await auth.signOut();
+  await NotificationService.batalkanSemuaPengingat();
   await NotificationService.clearSavedToken();
   await SesiPengguna().keluar();
   navigatorKey.currentState!.pushAndRemoveUntil(

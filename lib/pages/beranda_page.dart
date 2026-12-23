@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../models/jadwal.dart';
 import '../services/api_client.dart';
 import '../services/jadwal_service.dart';
+import '../services/notification_service.dart';
 import '../utils/format_tanggal.dart';
 import '../utils/notifikasi.dart';
 import '../utils/sesi_pengguna.dart';
@@ -47,6 +49,8 @@ class _BerandaPageState extends State<BerandaPage> {
         _pesanError = null;
         _loading = false;
       });
+      // Pasang pengingat harian untuk semua jadwal yang belum selesai
+      await NotificationService.jadwalkanSemuaJadwal(data);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -90,7 +94,13 @@ class _BerandaPageState extends State<BerandaPage> {
       jadwal.selesai = statusBaru;
     });
     try {
-      await _service.ubahStatus(SesiPengguna().idPengguna, jadwal.id, statusBaru);
+      await _service.ubahStatus(
+        SesiPengguna().idPengguna,
+        jadwal.id,
+        statusBaru,
+      );
+      // Selesai -> pengingat dibatalkan; belum selesai -> dipasang lagi
+      await NotificationService.jadwalkanJadwal(jadwal);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -107,6 +117,7 @@ class _BerandaPageState extends State<BerandaPage> {
     setState(() => _memproses = true);
     try {
       final pesan = await _service.hapus(SesiPengguna().idPengguna, jadwal.id);
+      await NotificationService.batalkanJadwal(jadwal.id);
       Notifikasi.tampil(pesan);
       await _muatData();
     } on ApiException catch (e) {
