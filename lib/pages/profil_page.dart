@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/pengguna.dart';
+import '../services/notification_service.dart';
 import '../utils/sesi_pengguna.dart';
 import '../utils/warna_app.dart';
 import '../widgets/baris_info.dart';
@@ -17,11 +18,14 @@ class ProfilPage extends StatefulWidget {
 class _ProfilPageState extends State<ProfilPage> {
   Pengguna? _pengguna;
   bool _loading = true;
+  String? _fcmToken;
+  String _statusNotifikasi = 'Memeriksa status notifikasi...';
 
   @override
   void initState() {
     super.initState();
     _muatProfil();
+    _muatStatusNotifikasi();
   }
 
   Future<void> _muatProfil() async {
@@ -31,6 +35,40 @@ class _ProfilPageState extends State<ProfilPage> {
       _pengguna = data;
       _loading = false;
     });
+  }
+
+  Future<void> _muatStatusNotifikasi() async {
+    final token = await NotificationService.getToken();
+    if (!mounted) return;
+    setState(() {
+      _fcmToken = token;
+      _statusNotifikasi = token == null
+          ? 'Token FCM belum tersedia. Coba izinkan notifikasi.'
+          : 'FCM aktif. Token siap dipakai untuk pengujian.';
+    });
+  }
+
+  Future<void> _kirimNotifikasiUji() async {
+    await NotificationService.showLocalNotification(
+      title: 'TemanBelajarKu',
+      body: 'Ini notifikasi uji lokal. FCM siap digunakan di aplikasi kamu.',
+      id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Notifikasi uji ditampilkan')),
+    );
+  }
+
+  Future<void> _sinkronToken() async {
+    final pengguna = _pengguna;
+    if (pengguna == null) return;
+    await NotificationService.syncTokenToServer(pengguna.id.toString());
+    await _muatStatusNotifikasi();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Sinkronisasi token FCM dicoba ke server')),
+    );
   }
 
   Widget _bangunIsi(Pengguna pengguna) {
@@ -111,6 +149,73 @@ class _ProfilPageState extends State<ProfilPage> {
           child: Text(
             'Data di atas dibaca dari penyimpanan lokal (SharedPreferences).',
             style: TextStyle(fontSize: 12, color: WarnaApp.teksPudar),
+          ),
+        ),
+        const SizedBox(height: 24),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.notifications_active_outlined, color: WarnaApp.utama),
+                  SizedBox(width: 8),
+                  Text(
+                    'Notifikasi Realtime (FCM)',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: WarnaApp.teks,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(_statusNotifikasi, style: const TextStyle(color: WarnaApp.teksPudar)),
+              if (_fcmToken != null) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'FCM Token (untuk uji kirim dari Firebase Console):',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                SelectableText(
+                  _fcmToken!,
+                  style: const TextStyle(fontSize: 11, color: WarnaApp.teksPudar),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: _kirimNotifikasiUji,
+                    icon: const Icon(Icons.notification_add_outlined),
+                    label: const Text('Uji Notifikasi'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: WarnaApp.utama,
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _sinkronToken,
+                    icon: const Icon(Icons.sync),
+                    label: const Text('Sinkron Token'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Tip: copy token ini lalu kirim test message dari Firebase Console > Cloud Messaging.',
+                style: TextStyle(fontSize: 12, color: WarnaApp.teksPudar),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 24),

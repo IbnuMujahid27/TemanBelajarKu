@@ -13,18 +13,14 @@ import 'utils/warna_app.dart';
 // Handler notifikasi saat aplikasi berada di background / terminated
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   debugPrint('Notifikasi diterima di background: ${message.messageId}');
 }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Daftarkan background handler FCM sebelum runApp
   NotificationService.registerBackgroundHandler(
@@ -32,10 +28,7 @@ Future<void> main() async {
   );
 
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => AuthProvider(),
-      child: const MyApp(),
-    ),
+    ChangeNotifierProvider(create: (_) => AuthProvider(), child: const MyApp()),
   );
 }
 
