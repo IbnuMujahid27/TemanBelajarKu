@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../auth_provider.dart';
 import '../services/api_client.dart';
 import '../services/auth_service.dart';
+import '../services/notification_service.dart';
 import '../utils/dekorasi_input.dart';
 import '../utils/kunci_global.dart';
 import '../utils/notifikasi.dart';
@@ -23,6 +27,7 @@ class _LoginPageState extends State<LoginPage> {
   final _authService = AuthService();
 
   bool _loading = false;
+  bool _loadingGoogle = false;
   bool _sembunyikanPassword = true;
 
   @override
@@ -42,6 +47,7 @@ class _LoginPageState extends State<LoginPage> {
         _passwordController.text,
       );
       await SesiPengguna().masuk(pengguna);
+      await NotificationService.syncTokenToServer(pengguna.id.toString());
       Notifikasi.tampil('Selamat datang, ${pengguna.nama}!');
       navigatorKey.currentState!.pushReplacement(
         MaterialPageRoute(builder: (context) => const HalamanUtama()),
@@ -50,6 +56,26 @@ class _LoginPageState extends State<LoginPage> {
       Notifikasi.tampil(e.message, gagal: true);
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _masukDenganGoogle() async {
+    setState(() => _loadingGoogle = true);
+
+    try {
+      final pengguna = await context.read<AuthProvider>().signInWithGoogle();
+
+      await SesiPengguna().masuk(pengguna);
+      await NotificationService.syncTokenToServer(pengguna.id.toString());
+      Notifikasi.tampil('Selamat datang, ${pengguna.nama}!');
+
+      navigatorKey.currentState!.pushReplacement(
+        MaterialPageRoute(builder: (context) => const HalamanUtama()),
+      );
+    } on ApiException catch (e) {
+      Notifikasi.tampil(e.message, gagal: true);
+    } finally {
+      if (mounted) setState(() => _loadingGoogle = false);
     }
   }
 
@@ -128,6 +154,48 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             )
                           : const Text('Masuk', style: TextStyle(fontSize: 16)),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const Row(
+                    children: [
+                      Expanded(child: Divider()),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          'atau',
+                          style: TextStyle(color: Colors.grey),
+                        ),
+                      ),
+                      Expanded(child: Divider()),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: OutlinedButton.icon(
+                      onPressed: (_loading || _loadingGoogle)
+                          ? null
+                          : _masukDenganGoogle,
+                      icon: _loadingGoogle
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.g_mobiledata, color: Colors.red),
+                      label: Text(
+                        _loadingGoogle
+                            ? 'Memproses...'
+                            : 'Login dengan Google',
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
                     ),
                   ),
                 ],

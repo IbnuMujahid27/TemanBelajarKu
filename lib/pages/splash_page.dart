@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/notification_service.dart';
 import '../utils/kunci_global.dart';
 import '../utils/sesi_pengguna.dart';
 import '../utils/warna_app.dart';
@@ -23,12 +24,21 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   Future<void> _periksaSesi() async {
-    // Dua proses asynchronous berjalan bersamaan: memuat sesi dari
-    // SharedPreferences dan menahan splash minimal 1,5 detik.
+    // Muat sesi dan tahan splash minimal 1,5 detik
     await Future.wait([
       SesiPengguna().muat(),
       Future.delayed(const Duration(milliseconds: 1500)),
     ]);
+
+    // Inisialisasi notifikasi (izin + channel + listener foreground)
+    await NotificationService.initialize();
+
+    // Jika sudah login, sinkronkan FCM token ke server
+    if (SesiPengguna().sudahLogin) {
+      await NotificationService.syncTokenToServer(
+        SesiPengguna().idPengguna.toString(),
+      );
+    }
 
     if (!mounted) return;
 

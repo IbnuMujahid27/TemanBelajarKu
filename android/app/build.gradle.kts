@@ -1,15 +1,22 @@
 plugins {
     id("com.android.application")
+    // START: FlutterFire Configuration
+    id("com.google.gms.google-services")
+    // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
 android {
     namespace = "com.example.tugas_besar_pm1"
-    compileSdk = flutter.compileSdkVersion
+    // Hardcoded to 37 (not flutter.compileSdkVersion, which is 36 in this Flutter
+    // version): flutter_local_notifications and androidx.core:1.19.0 require
+    // compileSdk >= 37. targetSdk/minSdk stay on the Flutter defaults below.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -46,4 +53,11 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies { 
+    implementation("androidx.credentials:credentials:1.3.0") 
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0") 
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

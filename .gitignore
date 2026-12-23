@@ -46,3 +46,28 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# ===== File penting / rahasia — JANGAN sampai ter-push ke GitHub =====
+# Environment & kredensial API/server (.env, sertifikat, service account)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+credentials.json
+service-account*.json
+
+# Firebase (berisi apiKey & konfigurasi proyek)
+**/google-services.json
+**/GoogleService-Info.plist
+lib/firebase_options.dart
+
+# Android signing key & konfigurasi lokal mesin
+**/key.properties
+*.jks
+*.keystore
+**/local.properties
+
+# Dump database (bisa berisi data pengguna/token)
+*.sql
