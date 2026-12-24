@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../models/jadwal.dart';
 import '../services/api_client.dart';
 import '../services/jadwal_service.dart';
+import '../services/socket_service.dart';
 import '../utils/dekorasi_input.dart';
 import '../utils/format_tanggal.dart';
 import '../utils/kunci_global.dart';
@@ -51,7 +53,8 @@ class _FormJadwalPageState extends State<FormJadwalPage> {
   }
 
   Future<void> _pilihJam() async {
-    final jamAwal = FormatTanggal.parseJam(_jamController.text) ?? TimeOfDay.now();
+    final jamAwal =
+        FormatTanggal.parseJam(_jamController.text) ?? TimeOfDay.now();
     final hasil = await showTimePicker(context: context, initialTime: jamAwal);
     if (hasil != null) {
       setState(() {
@@ -71,15 +74,27 @@ class _FormJadwalPageState extends State<FormJadwalPage> {
     try {
       final pesan = _modeUbah
           ? await _service.ubah(
-               SesiPengguna().idPengguna,
+              SesiPengguna().idPengguna,
               id: widget.jadwal!.id,
               mapel: mapel,
               jam: jam,
               catatan: catatan,
             )
-          : await _service.tambah(SesiPengguna().idPengguna, mapel: mapel, jam: jam, catatan: catatan);
+          : await _service.tambah(
+              SesiPengguna().idPengguna,
+              mapel: mapel,
+              jam: jam,
+              catatan: catatan,
+            );
 
       Notifikasi.tampil(pesan);
+      // Kabari perangkat lain se-akun bahwa jadwal berubah
+      SocketService.kirimEvent(
+        entitas: 'jadwal',
+        jenis: _modeUbah ? 'jadwal-diubah' : 'jadwal-dibuat',
+        judul: mapel,
+        pesan: _modeUbah ? 'Jadwal $mapel telah diubah' : 'Jadwal baru: $mapel',
+      );
       // Kirim true ke halaman sebelumnya sebagai tanda data perlu dimuat ulang
       navigatorKey.currentState!.pop(true);
     } on ApiException catch (e) {

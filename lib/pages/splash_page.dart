@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../services/notification_service.dart';
+import '../services/socket_service.dart';
 import '../utils/kunci_global.dart';
 import '../utils/sesi_pengguna.dart';
 import '../utils/warna_app.dart';
@@ -33,17 +35,20 @@ class _SplashPageState extends State<SplashPage> {
     // Inisialisasi notifikasi (izin + channel + listener foreground)
     await NotificationService.initialize();
 
-    // Jika sudah login, sinkronkan FCM token ke server
+    // Jika sudah login, sinkronkan FCM token ke server dan
+    // hubungkan socket realtime untuk notifikasi antar perangkat se-akun
     if (SesiPengguna().sudahLogin) {
       await NotificationService.syncTokenToServer(
         SesiPengguna().idPengguna.toString(),
       );
+      await SocketService.connect(SesiPengguna().idPengguna);
     }
 
     if (!mounted) return;
 
-    final Widget tujuan =
-        SesiPengguna().sudahLogin ? const HalamanUtama() : const LoginPage();
+    final Widget tujuan = SesiPengguna().sudahLogin
+        ? const HalamanUtama()
+        : const LoginPage();
 
     navigatorKey.currentState!.pushReplacement(
       MaterialPageRoute(builder: (context) => tujuan),

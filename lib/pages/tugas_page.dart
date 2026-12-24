@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/tugas.dart';
 import '../services/api_client.dart';
 import '../services/notification_service.dart';
+import '../services/socket_service.dart';
 import '../services/tugas_service.dart';
 import '../utils/notifikasi.dart';
 import '../utils/sesi_pengguna.dart';
@@ -28,11 +31,24 @@ class _TugasPageState extends State<TugasPage> {
   bool _loading = true;
   bool _memproses = false; // true saat proses hapus berjalan
   String? _pesanError;
+  StreamSubscription<RealtimeEvent>? _langgananRealtime;
 
   @override
   void initState() {
     super.initState();
     _muatData();
+    // Event realtime dari perangkat lain se-akun: muat ulang daftar ini
+    _langgananRealtime = SocketService.events
+        .where((event) => event.entitas == 'tugas')
+        .listen((_) {
+          if (mounted) _muatData();
+        });
+  }
+
+  @override
+  void dispose() {
+    _langgananRealtime?.cancel();
+    super.dispose();
   }
 
   int get _jumlahSelesai => _daftarTugas.where((t) => t.selesai).length;
@@ -99,6 +115,13 @@ class _TugasPageState extends State<TugasPage> {
       );
       // Selesai -> pengingat dibatalkan; belum selesai -> dipasang lagi
       await NotificationService.jadwalkanTugas(tugas);
+      // Kabari perangkat lain se-akun (perangkat ini tidak menerima sendiri)
+      SocketService.kirimEvent(
+        entitas: 'tugas',
+        jenis: statusBaru ? 'tugas-selesai' : 'tugas-status',
+        judul: tugas.judul,
+        pesan: statusBaru ? 'Tugas ${tugas.judul} sudah selesai' : null,
+      );
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -116,6 +139,12 @@ class _TugasPageState extends State<TugasPage> {
     try {
       final pesan = await _service.hapus(SesiPengguna().idPengguna, tugas.id);
       await NotificationService.batalkanTugas(tugas.id);
+      SocketService.kirimEvent(
+        entitas: 'tugas',
+        jenis: 'tugas-dihapus',
+        judul: tugas.judul,
+        pesan: 'Tugas ${tugas.judul} telah dihapus',
+      );
       Notifikasi.tampil(pesan);
       await _muatData();
     } on ApiException catch (e) {

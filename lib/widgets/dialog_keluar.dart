@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../auth_provider.dart';
 import '../pages/login_page.dart';
 import '../services/notification_service.dart';
+import '../services/socket_service.dart';
 import '../utils/kunci_global.dart';
 import '../utils/notifikasi.dart';
 import '../utils/sesi_pengguna.dart';
@@ -34,6 +35,7 @@ Future<void> konfirmasiDanKeluar(BuildContext context) async {
   if (yakin != true) return;
 
   await auth.signOut();
+  SocketService.disconnect();
   await NotificationService.batalkanSemuaPengingat();
   await NotificationService.clearSavedToken();
   await SesiPengguna().keluar();

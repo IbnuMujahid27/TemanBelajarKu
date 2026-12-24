@@ -6,6 +6,11 @@ class ApiConfig {
 
   static const String baseUrl = "http://$ip/api_temanbelajarku";
 
+  /// Server realtime Socket.IO (folder realtime-server di proyek).
+  /// Berjalan di laptop yang sama dengan XAMPP, port berbeda.
+  static const int portRealtime = 3000;
+  static String get realtimeUrl => "http://$ip:$portRealtime";
+
   /// Contoh: ApiConfig.url("login.php") atau ApiConfig.url("jadwal/read.php")
   static Uri url(String path) => Uri.parse("$baseUrl/$path");
 }

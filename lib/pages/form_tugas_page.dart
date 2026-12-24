@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../models/tugas.dart';
 import '../services/api_client.dart';
+import '../services/socket_service.dart';
 import '../services/tugas_service.dart';
 import '../utils/dekorasi_input.dart';
 import '../utils/format_tanggal.dart';
@@ -78,20 +80,27 @@ class _FormTugasPageState extends State<FormTugasPage> {
     try {
       final pesan = _modeUbah
           ? await _service.ubah(
-               SesiPengguna().idPengguna,
+              SesiPengguna().idPengguna,
               id: widget.tugas!.id,
               judul: judul,
               mapel: mapel,
               tenggat: tenggat,
             )
           : await _service.tambah(
-               SesiPengguna().idPengguna,
+              SesiPengguna().idPengguna,
               judul: judul,
               mapel: mapel,
               tenggat: tenggat,
             );
 
       Notifikasi.tampil(pesan);
+      // Kabari perangkat lain se-akun bahwa tugas berubah
+      SocketService.kirimEvent(
+        entitas: 'tugas',
+        jenis: _modeUbah ? 'tugas-diubah' : 'tugas-dibuat',
+        judul: judul,
+        pesan: _modeUbah ? 'Tugas $judul telah diubah' : 'Tugas baru: $judul',
+      );
       // Kirim true ke halaman sebelumnya sebagai tanda data perlu dimuat ulang
       navigatorKey.currentState!.pop(true);
     } on ApiException catch (e) {
@@ -121,10 +130,7 @@ class _FormTugasPageState extends State<FormTugasPage> {
                   controller: _judulController,
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.next,
-                  decoration: dekorasiInput(
-                    'Judul tugas',
-                    Icons.edit_note,
-                  ),
+                  decoration: dekorasiInput('Judul tugas', Icons.edit_note),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
                       return 'Judul tugas tidak boleh kosong!';

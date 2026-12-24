@@ -5,6 +5,7 @@ import '../auth_provider.dart';
 import '../services/api_client.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
+import '../services/socket_service.dart';
 import '../utils/dekorasi_input.dart';
 import '../utils/kunci_global.dart';
 import '../utils/notifikasi.dart';
@@ -48,6 +49,7 @@ class _LoginPageState extends State<LoginPage> {
       );
       await SesiPengguna().masuk(pengguna);
       await NotificationService.syncTokenToServer(pengguna.id.toString());
+      await SocketService.connect(pengguna.id);
       Notifikasi.tampil('Selamat datang, ${pengguna.nama}!');
       navigatorKey.currentState!.pushReplacement(
         MaterialPageRoute(builder: (context) => const HalamanUtama()),
@@ -67,6 +69,7 @@ class _LoginPageState extends State<LoginPage> {
 
       await SesiPengguna().masuk(pengguna);
       await NotificationService.syncTokenToServer(pengguna.id.toString());
+      await SocketService.connect(pengguna.id);
       Notifikasi.tampil('Selamat datang, ${pengguna.nama}!');
 
       navigatorKey.currentState!.pushReplacement(
@@ -186,9 +189,7 @@ class _LoginPageState extends State<LoginPage> {
                             )
                           : const Icon(Icons.g_mobiledata, color: Colors.red),
                       label: Text(
-                        _loadingGoogle
-                            ? 'Memproses...'
-                            : 'Login dengan Google',
+                        _loadingGoogle ? 'Memproses...' : 'Login dengan Google',
                         style: const TextStyle(fontSize: 16),
                       ),
                       style: OutlinedButton.styleFrom(

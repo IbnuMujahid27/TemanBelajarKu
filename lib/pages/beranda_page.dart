@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/jadwal.dart';
 import '../services/api_client.dart';
 import '../services/jadwal_service.dart';
 import '../services/notification_service.dart';
+import '../services/socket_service.dart';
 import '../utils/format_tanggal.dart';
 import '../utils/notifikasi.dart';
 import '../utils/sesi_pengguna.dart';
@@ -35,11 +38,24 @@ class _BerandaPageState extends State<BerandaPage> {
   bool _loading = true;
   bool _memproses = false; // true saat proses hapus berjalan
   String? _pesanError;
+  StreamSubscription<RealtimeEvent>? _langgananRealtime;
 
   @override
   void initState() {
     super.initState();
     _muatData();
+    // Event realtime dari perangkat lain se-akun: muat ulang daftar ini
+    _langgananRealtime = SocketService.events
+        .where((event) => event.entitas == 'jadwal')
+        .listen((_) {
+          if (mounted) _muatData();
+        });
+  }
+
+  @override
+  void dispose() {
+    _langgananRealtime?.cancel();
+    super.dispose();
   }
 
   int get _jumlahSelesai => _daftarJadwal.where((j) => j.selesai).length;
@@ -105,6 +121,13 @@ class _BerandaPageState extends State<BerandaPage> {
       );
       // Selesai -> pengingat dibatalkan; belum selesai -> dipasang lagi
       await NotificationService.jadwalkanJadwal(jadwal);
+      // Kabari perangkat lain se-akun (perangkat ini tidak menerima sendiri)
+      SocketService.kirimEvent(
+        entitas: 'jadwal',
+        jenis: statusBaru ? 'jadwal-selesai' : 'jadwal-status',
+        judul: jadwal.mapel,
+        pesan: statusBaru ? 'Jadwal ${jadwal.mapel} sudah selesai' : null,
+      );
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -122,6 +145,12 @@ class _BerandaPageState extends State<BerandaPage> {
     try {
       final pesan = await _service.hapus(SesiPengguna().idPengguna, jadwal.id);
       await NotificationService.batalkanJadwal(jadwal.id);
+      SocketService.kirimEvent(
+        entitas: 'jadwal',
+        jenis: 'jadwal-dihapus',
+        judul: jadwal.mapel,
+        pesan: 'Jadwal ${jadwal.mapel} telah dihapus',
+      );
       Notifikasi.tampil(pesan);
       await _muatData();
     } on ApiException catch (e) {

@@ -1,0 +1,15 @@
+{
+  "name": "temanbelajarku-realtime-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Server Socket.IO realtime TemanBelajarKu: notifikasi antar perangkat dalam satu akun dan muat-ulang daftar otomatis. CRUD tetap di PHP/MySQL (XAMPP), server ini hanya mengurus event realtime.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test-client.js"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1"
+  }
+}

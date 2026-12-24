@@ -71,3 +71,6 @@ lib/firebase_options.dart
 
 # Dump database (bisa berisi data pengguna/token)
 *.sql
+
+# Server realtime Node.js (dependensi lokal)
+realtime-server/node_modules/
